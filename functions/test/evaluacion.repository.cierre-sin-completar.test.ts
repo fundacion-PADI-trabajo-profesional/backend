@@ -11,6 +11,8 @@ const { tx, db } = vi.hoisted(() => {
     evaluacion: { id: "ev-1", sala_id: 3, estudiante_id: "est-1", estado_id: "E", motivo_incompleta: null as string | null },
     areas: [] as { id: string; area_id: string; estado_id: string; puntaje: number }[],
     filas: [] as { id: string; evaluaciones_area_id: string; pregunta_id: string; respuesta: number | null }[],
+    /** Puntos con los que aprueba cualquier área; null = 60% del total. */
+    apruebaCon: null as number | null,
   };
   const catalogo = [
     { id: "sm1", area_id: "SM", numero: 1 }, { id: "cg1", area_id: "CG", numero: 1 },
@@ -47,7 +49,7 @@ const { tx, db } = vi.hoisted(() => {
       create: async ({ data }: any) => { db.filas.push({ id: `r${db.filas.length}`, evaluaciones_area_id: data.evaluaciones_area_id, pregunta_id: data.pregunta_id, respuesta: data.respuesta }); return {}; },
     },
     preguntas: { findMany: async ({ where }: any) => catalogo.filter((p) => p.area_id === where.area_id) },
-    reglasAprobacion: { findFirst: async () => null },
+    reglasAprobacion: { findFirst: async () => (db.apruebaCon === null ? null : { aprueba_con: db.apruebaCon, puntaje_total: null }) },
   };
   return { tx, db };
 });
@@ -65,6 +67,7 @@ const estados = () => Object.fromEntries(db.areas.map((a) => [a.area_id, a.estad
 beforeEach(() => {
   db.evaluacion.estado_id = "E";
   db.evaluacion.motivo_incompleta = null;
+  db.apruebaCon = null;
   db.areas = [
     { id: "a-sm", area_id: "SM", estado_id: "A", puntaje: 1 },
     { id: "a-cg", area_id: "CG", estado_id: "E", puntaje: 1 },
@@ -77,7 +80,16 @@ beforeEach(() => {
 });
 
 describe("cerrarSinCompletar", () => {
-  it("desaprueba sólo las áreas sin terminar, conserva su puntaje y no inventa respuestas", async () => {
+  it("lo que falta responder cuenta como no logrado: si con lo cargado ya alcanza, el área queda aprobada", async () => {
+    db.apruebaCon = 1; // CG tiene 1 pauta lograda de 2 y con 1 aprueba; SE no tiene nada
+
+    await EvaluacionRepository.cerrarSinCompletar("ev-1", "rehuso");
+
+    expect(estados()).toEqual({ SM: "A", CG: "A", SE: "D" });
+    expect(db.evaluacion).toMatchObject({ estado_id: "D", motivo_incompleta: "rehuso" });
+  });
+
+  it("desaprueba las áreas sin terminar que no alcanzan, conserva su puntaje y no inventa respuestas", async () => {
     await EvaluacionRepository.cerrarSinCompletar("ev-1", "rehuso");
 
     expect(estados()).toEqual({ SM: "A", CG: "D", SE: "D" });

@@ -300,9 +300,10 @@ export class EvaluacionService {
   }
 
   /**
-   * Cierra como desaprobada una evaluación que no se puede terminar, o la reabre (ADR 0023).
+   * Cierra una evaluación que no se puede terminar, o la reabre (ADR 0023).
    *
-   * - `motivo` (`rehuso` | `no_evaluable`): las áreas sin terminar quedan desaprobadas y se guarda el motivo.
+   * - `motivo` (`rehuso` | `no_evaluable`): las áreas sin terminar se cierran contando lo que falta como no
+   *   logrado (desaprobadas, salvo que lo cargado ya alcance) y se guarda el motivo.
    *   Si la evaluación ya estaba cerrada sin completar, sólo cambia el motivo.
    * - `motivo: null`: reabre; cada área vuelve al estado que dicen sus respuestas.
    *

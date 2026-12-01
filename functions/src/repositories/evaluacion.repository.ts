@@ -283,26 +283,39 @@ export const EvaluacionRepository = {
   },
 
   /**
-   * Cierra una evaluación que no se puede terminar (ADR 0023): las áreas sin terminar quedan
-   * desaprobadas y se guarda el motivo. No crea respuestas ni toca las áreas ya terminadas;
-   * el puntaje parcial de cada área se conserva.
+   * Cierra una evaluación que no se puede terminar (ADR 0023) y guarda el motivo.
+   *
+   * Cada área sin terminar se cierra con lo que tenga cargado, contando lo que falta responder como
+   * no logrado (la regla del instrumento): casi siempre queda desaprobada, pero si los puntos ya
+   * cargados alcanzan queda aprobada. No crea respuestas ni toca las áreas ya terminadas.
    */
   async cerrarSinCompletar(id: string, motivo: MotivoIncompleta): Promise<void> {
     await withRLSContextAsAdmin(async (tx) => {
-      await tx.evaluacionesEstudianteArea.updateMany({
-        where: { evaluacion_estudiante_id: id, estado_id: { notIn: [ESTADO_APROBADA, ESTADO_DESAPROBADA] } },
-        data: { estado_id: ESTADO_DESAPROBADA },
-      });
+      const evalEst = await tx.evaluacionEstudiante.findUnique({ where: { id }, select: { id: true, sala_id: true } });
+      if (!evalEst) throw new Error("Evaluación no encontrada");
+
       const areas = await tx.evaluacionesEstudianteArea.findMany({
         where: { evaluacion_estudiante_id: id },
-        select: { estado_id: true },
+        select: { id: true, area_id: true, estado_id: true },
       });
+      const estados: string[] = [];
+      for (const area of areas) {
+        if (area.estado_id === ESTADO_APROBADA || area.estado_id === ESTADO_DESAPROBADA) {
+          estados.push(area.estado_id);
+          continue;
+        }
+        const score = await calculateAreaScore(tx, area.id, evalEst.sala_id, area.area_id);
+        const estado = score.alcanzaConLoCargado ? ESTADO_APROBADA : ESTADO_DESAPROBADA;
+        await tx.evaluacionesEstudianteArea.update({
+          where: { id: area.id },
+          data: { estado_id: estado, puntaje: score.puntajeFinal },
+        });
+        estados.push(estado);
+      }
+
       await tx.evaluacionEstudiante.update({
         where: { id },
-        data: {
-          estado_id: computeEvaluacionEstadoFromAreas(areas.map((a: any) => a.estado_id)),
-          motivo_incompleta: motivo,
-        },
+        data: { estado_id: computeEvaluacionEstadoFromAreas(estados), motivo_incompleta: motivo },
       });
     });
   },
@@ -687,6 +700,8 @@ interface AreaScore {
   totalPreguntasActivas: number;
   /** false cuando el área no tiene ninguna parte respondida. */
   algunaRespondida: boolean;
+  /** Si los puntos ya cargados alcanzan para aprobar aunque falten pautas (lo que falta cuenta como no logrado). */
+  alcanzaConLoCargado: boolean;
 }
 
 /**
@@ -765,6 +780,7 @@ async function calculateAreaScore(
       aciertosIndividuales: 0,
       totalPreguntasActivas: totalGrupos,
       algunaRespondida: false,
+      alcanzaConLoCargado: false,
     };
   }
 
@@ -809,6 +825,7 @@ async function calculateAreaScore(
     aciertosIndividuales: gruposAprobados,
     totalPreguntasActivas: totalGrupos,
     algunaRespondida: true,
+    alcanzaConLoCargado: puntajeFinal >= requiredToPass,
   };
 }
 

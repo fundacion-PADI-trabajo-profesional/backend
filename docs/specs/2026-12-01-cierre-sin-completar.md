@@ -8,7 +8,8 @@ Spec completa en `frontend/docs/specs/2026-12-01-cierre-sin-completar.md`; decis
 - `PUT /evaluaciones/:id/cierre-sin-completar` body `{ motivo }` (router → `putCierreSinCompletar` →
   `EvaluacionService.cerrarSinCompletar` → `EvaluacionRepository.cerrarSinCompletar` / `reabrir`).
   Validación y regla en `src/utils/cierre-sin-completar.ts`.
-- No hay estado nuevo: las áreas sin terminar quedan `D` y la evaluación `D`; estadísticas y reportes no se tocaron.
+- No hay estado nuevo: cada área sin terminar se cierra con lo cargado (lo que falta = no logrado): `D`, o `A` si los
+  puntos ya alcanzan (`alcanzaConLoCargado`). La evaluación se recalcula de sus áreas. Estadísticas y reportes no se tocaron.
 - `saveRespuestas` sobre una evaluación con motivo la reabre (`recalcularDesdeRespuestas`: todas las áreas, sin
   respuestas → `N`, borra el motivo).
 - Los permisos de modificación (compartidos con `datos-evaluador`) están en `EvaluacionService.evaluacionModificable`.
