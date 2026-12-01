@@ -1348,6 +1348,57 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /evaluaciones/{id}/cierre-sin-completar:
+    put:
+      tags: [Evaluaciones]
+      summary: Cerrar como desaprobada una evaluación que no se puede terminar, o reabrirla
+      description: |
+        Para el chico que se rehúsa a participar o al que no se lo pudo evaluar (ADR 0023).
+        Con `motivo`: cada área sin terminar (estado `N` o `E`) se cierra con lo que tenga cargado, contando lo que
+        falta responder como no logrado: queda desaprobada, salvo que los puntos ya cargados alcancen para aprobar.
+        La evaluación se recalcula de sus áreas (casi siempre desaprobada) y se guarda `motivo_incompleta`.
+        No se crean respuestas y las áreas ya terminadas no se tocan.
+        Si la evaluación ya estaba cerrada sin completar, sólo cambia el motivo.
+        Con `motivo: null`: reabre; cada área vuelve al estado que dicen sus respuestas y se borra el motivo.
+        Guardar respuestas (`POST /evaluaciones/{id}/respuestas`) en una evaluación cerrada sin completar también la reabre.
+        No es un estado nuevo: estadísticas y reportes la cuentan con el estado y el puntaje que le quedó.
+        `motivo_incompleta` vuelve en `GET /evaluaciones/{id}` y en los listados. Mismos permisos que `datos-evaluador`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                motivo:
+                  type: string
+                  nullable: true
+                  enum: [rehuso, no_evaluable]
+                  description: '`rehuso` = se rehusó a participar; `no_evaluable` = no se pudo evaluar (inasistencias); `null` = reabrir.'
+      responses:
+        '200':
+          description: Evaluación cerrada o reabierta. `data` es la evaluación completa (misma forma que `GET /evaluaciones/{id}`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommonResponse'
+        '400':
+          description: '`error.code` = `MOTIVO_INCOMPLETA_INVALIDO`, o `EVALUACION_YA_COMPLETA` si no queda ningún área por cerrar.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommonResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   /evaluaciones/{id}/areas/{areaId}/preguntas:
     get:
       tags: [Evaluaciones]

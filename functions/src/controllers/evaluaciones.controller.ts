@@ -237,6 +237,36 @@ export async function putDatosEvaluador(req: AuthenticatedRequest, res: Response
 }
 
 /**
+ * Cierra como desaprobada una evaluación que no se puede terminar, o la reabre (ADR 0023).
+ *
+ * `PUT /evaluaciones/:id/cierre-sin-completar`
+ *
+ * Body: `{ motivo }` con `"rehuso"`, `"no_evaluable"` o `null` (reabrir).
+ *
+ * - 200 con la evaluación actualizada (misma forma que `GET /evaluaciones/:id`).
+ * - 400 `MOTIVO_INCOMPLETA_INVALIDO` o `EVALUACION_YA_COMPLETA`. 403 fuera de alcance. 404 si no existe.
+ */
+export async function putCierreSinCompletar(req: AuthenticatedRequest, res: Response) {
+  try {
+    const { id: userId, rol, escuela_id } = req.user!;
+    const data = await service.cerrarSinCompletar(req.params.id, req.body, { id: userId, rol, escuela_id });
+    const mensaje = (data as any)?.motivo_incompleta ? "Evaluación cerrada sin completar" : "Evaluación reabierta";
+    res.status(200).json(commonResponse(true, mensaje, data));
+  } catch (error: any) {
+    if (error instanceof ValidationError) {
+      return res.status(400).json(commonResponse(false, error.message, null, { code: error.code, description: error.message }));
+    }
+    if (error instanceof AuthorizationError) {
+      return res.status(403).json(commonResponse(false, error.message, null, { code: "FORBIDDEN", description: error.message }));
+    }
+    if (error instanceof NotFoundError) {
+      return res.status(404).json(commonResponse(false, error.message, null, { code: "NOT_FOUND" }));
+    }
+    res.status(500).json(commonResponse(false, error?.message || "Error al cerrar la evaluación", null, { code: "INTERNAL_ERROR" }));
+  }
+}
+
+/**
  * Elimina una evaluación del sistema.
  *
  * `DELETE /evaluaciones/:id`

@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { MOTIVOS_INCOMPLETA } from "../../src/utils/cierre-sin-completar";
 
 function readFrontendApiFile(fileName: string): string {
   const frontendRoot = process.env.FRONTEND_ROOT ?? join(process.cwd(), "..", "..", "frontend");
@@ -214,6 +215,24 @@ describe("Frontend/Backend contract alignment", () => {
     expect(reglas).toContain("en_tratamiento: boolean | null");
     expect(reglas).toContain("tiene_cud: boolean | null");
     for (const rango of ["menos_5", "entre_5_y_9", "10_o_mas"]) expect(reglas).toContain(rango);
+  });
+
+  // cierre sin completar (ADR 0023)
+
+  it("cerrarSinCompletar usa PUT /evaluaciones/:id/cierre-sin-completar con { motivo } y los motivos del backend", () => {
+    const src = readFrontendApiFile("evaluaciones.ts");
+    const fn = extractBlockByAnchor(src, "export async function cerrarSinCompletar");
+
+    expect(fn).toContain("/cierre-sin-completar");
+    expect(fn).toContain('method: "PUT"');
+    expect(fn).toContain("JSON.stringify({ motivo })");
+    expect(src).toContain("data.motivo_incompleta"); // el detalle lee el nombre que devuelve el backend
+
+    const reglas = readFileSync(
+      join(process.env.FRONTEND_ROOT ?? join(process.cwd(), "..", "..", "frontend"), "src", "utils", "cierreSinCompletar.ts"),
+      "utf8",
+    );
+    for (const motivo of MOTIVOS_INCOMPLETA) expect(reglas).toContain(`id: "${motivo}"`);
   });
 
   // reporte de escuela (PDF)

@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.AulasRepository = void 0;
 const prismaClient_1 = require("../config/prismaClient");
+const datos_evaluador_1 = require("../utils/datos-evaluador");
 /**
  * Repositorio de acceso a datos para la entidad `Aula`.
  *
@@ -245,6 +246,7 @@ exports.AulasRepository = {
             const aulas = Array.from(byAulaId.values());
             const estudianteIds = aulas.flatMap((aula) => (aula.estudiantes || []).map((e) => e.id));
             const resumenPorEstudiante = new Map();
+            let contextoPorEst = new Map();
             if (estudianteIds.length > 0) {
                 const evalRows = await tx.evaluacionEstudiante.findMany({
                     where: {
@@ -257,9 +259,12 @@ exports.AulasRepository = {
                         estado_id: true,
                         fecha_creacion: true,
                         id: true,
+                        en_tratamiento: true,
+                        tiene_cud: true,
                     },
                     orderBy: [{ fecha_creacion: "desc" }, { id: "desc" }],
                 });
+                contextoPorEst = (0, datos_evaluador_1.contextoPorEstudiante)(evalRows);
                 for (const row of evalRows) {
                     const current = resumenPorEstudiante.get(row.estudiante_id) || { inicial: null, cierre: null };
                     if (row.tipo_id === "inicial" && current.inicial === null)
@@ -274,6 +279,7 @@ exports.AulasRepository = {
                 estudiantes: (aula.estudiantes || []).map((est) => ({
                     ...est,
                     evaluaciones_resumen: resumenPorEstudiante.get(est.id) ?? { inicial: null, cierre: null },
+                    contexto_evaluador: contextoPorEst.get(est.id) ?? datos_evaluador_1.SIN_CONTEXTO,
                 })),
             }));
         });
