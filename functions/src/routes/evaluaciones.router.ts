@@ -7,7 +7,8 @@ import {
     getPreguntasDeArea,
     guardarRespuestasArea,
     patchEvaluacionTipo,
-    putDatosEvaluador
+    putDatosEvaluador,
+    putCierreSinCompletar
 } from "../controllers/evaluaciones.controller";
 
 /**
@@ -24,6 +25,8 @@ import {
  * - `GET    /evaluaciones/:id` — retorna el detalle completo de una evaluación.
  * - `PUT    /evaluaciones/:id/datos-evaluador` — guarda las "Preguntas para el evaluador"
  *   (sesiones, tratamiento, CUD, observaciones); no afecta puntajes.
+ * - `PUT    /evaluaciones/:id/cierre-sin-completar` — cierra como desaprobada una evaluación que no se
+ *   puede terminar (el chico se rehusó o no se lo pudo evaluar), o la reabre (ADR 0023).
  * - `DELETE /evaluaciones/:id` — elimina una evaluación y sus datos dependientes.
  * - `GET    /evaluaciones/:id/areas/:areaId/preguntas` — retorna las preguntas de un área
  *   junto con las respuestas previas del evaluador.
@@ -40,6 +43,7 @@ export function createEvaluacionesRouter() {
     router.get("/evaluaciones/:id", getEvaluacionById);
     router.patch("/evaluaciones/:id", patchEvaluacionTipo);
     router.put("/evaluaciones/:id/datos-evaluador", putDatosEvaluador);
+    router.put("/evaluaciones/:id/cierre-sin-completar", putCierreSinCompletar);
     router.delete("/evaluaciones/:id", deleteEvaluacion);
     //endpoints para preguntas y respuestas de áreas específicas dentro de una evaluación
     router.get("/evaluaciones/:id/areas/:areaId/preguntas", getPreguntasDeArea);

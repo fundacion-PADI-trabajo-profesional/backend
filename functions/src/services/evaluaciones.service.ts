@@ -4,6 +4,7 @@ import { withRLSContext } from "../config/prismaClient";
 import { AuthorizationError, NotFoundError, TipoDuplicadoError, ValidationError } from "../utils/errors";
 import { escuelaEnAlcance, type UsuarioAlcance } from "./alcance.service";
 import { normalizarDatosEvaluador } from "../utils/datos-evaluador";
+import { hayAreasSinTerminar, normalizarMotivoIncompleta } from "../utils/cierre-sin-completar";
 import { anioDe, diaUTC, esTipoEvaluacion, mensajeInicialDespuesDeCierre, mensajeTipoDuplicado, type TipoEvaluacion } from "../utils/evaluaciones-tipo";
 import { elegirAulaDeEvaluacion } from "../utils/evaluaciones-aula";
 
@@ -291,6 +292,54 @@ export class EvaluacionService {
    * @throws NotFoundError, AuthorizationError, ValidationError (DATOS_EVALUADOR_INVALIDOS)
    */
   async guardarDatosEvaluador(id: string, body: unknown, user: UsuarioAlcance) {
+    const evaluacion = await this.evaluacionModificable(id, user);
+
+    const datos = normalizarDatosEvaluador(body, evaluacion.tipo_id);
+    await this.repo.updateDatosEvaluador(id, datos);
+    return await this.repo.findById(id);
+  }
+
+  /**
+   * Cierra como desaprobada una evaluación que no se puede terminar, o la reabre (ADR 0023).
+   *
+   * - `motivo` (`rehuso` | `no_evaluable`): las áreas sin terminar quedan desaprobadas y se guarda el motivo.
+   *   Si la evaluación ya estaba cerrada sin completar, sólo cambia el motivo.
+   * - `motivo: null`: reabre; cada área vuelve al estado que dicen sus respuestas.
+   *
+   * Mismos permisos que {@link guardarDatosEvaluador}.
+   *
+   * @throws NotFoundError, AuthorizationError, ValidationError (MOTIVO_INCOMPLETA_INVALIDO, EVALUACION_YA_COMPLETA)
+   */
+  async cerrarSinCompletar(id: string, body: unknown, user: UsuarioAlcance) {
+    const motivo = normalizarMotivoIncompleta(body);
+    const evaluacion = await this.evaluacionModificable(id, user);
+    const motivoActual = (evaluacion as any).motivo_incompleta as string | null | undefined;
+
+    if (motivo === null) {
+      if (!motivoActual) return evaluacion;
+      await this.repo.reabrir(id);
+      return await this.repo.findById(id);
+    }
+
+    const estados = ((evaluacion as any).evaluaciones_estudiante_area ?? []).map((a: any) => a.estado_id);
+    if (!motivoActual && !hayAreasSinTerminar(estados)) {
+      throw new ValidationError(
+        "La evaluación ya está completa: no queda ningún área por cerrar.",
+        "EVALUACION_YA_COMPLETA",
+      );
+    }
+    await this.repo.cerrarSinCompletar(id, motivo);
+    return await this.repo.findById(id);
+  }
+
+  /**
+   * Trae una evaluación verificando que el usuario pueda modificarla: la docente las propias o las de
+   * sus aulas activas; director y encargado dentro de su escuela/zona; equipo PADI cualquiera.
+   * Las evaluaciones de un alumno dado de baja son de solo lectura.
+   *
+   * @throws NotFoundError, AuthorizationError
+   */
+  private async evaluacionModificable(id: string, user: UsuarioAlcance) {
     const evaluacion = await this.repo.findById(id);
     if (!evaluacion) throw new NotFoundError("Evaluación no encontrada");
 
@@ -309,15 +358,10 @@ export class EvaluacionService {
     if (!(await escuelaEnAlcance(user, escuelaEvaluacion))) {
       throw new AuthorizationError("No tenés permiso para modificar evaluaciones de otra escuela.");
     }
-
-    // Igual que el guardado de respuestas: las evaluaciones de un alumno dado de baja son de solo lectura.
     if ((evaluacion as any).estudiantes?.fecha_baja) {
       throw new AuthorizationError("No se pueden modificar evaluaciones de un estudiante dado de baja.");
     }
-
-    const datos = normalizarDatosEvaluador(body, evaluacion.tipo_id);
-    await this.repo.updateDatosEvaluador(id, datos);
-    return await this.repo.findById(id);
+    return evaluacion;
   }
 
   /**
