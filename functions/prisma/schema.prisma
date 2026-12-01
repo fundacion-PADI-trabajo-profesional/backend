@@ -55,6 +55,8 @@ model EvaluacionEstudiante {
   en_tratamiento               Boolean?
   tiene_cud                    Boolean?
   observaciones                String?                      @db.VarChar
+  /// Cierre sin completar (ADR 0023): 'rehuso' | 'no_evaluable'. Null = evaluación normal.
+  motivo_incompleta            String?                      @db.VarChar
   aulas                        Aulas?                       @relation(fields: [aula_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   estados_evaluacion           EstadosEvaluacion            @relation(fields: [estado_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "evaluaciones_estudiante_estado_fkey")
   estudiantes                  Estudiantes                  @relation(fields: [estudiante_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "evaluaciones_estudiante_estudiante_fkey")
