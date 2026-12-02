@@ -1,5 +1,6 @@
 import { withRLSContext, withRLSContextAsAdmin } from "../config/prismaClient";
 import { getSupabase } from "../config/supabaseClient";
+import { normalizarEmail } from "../utils/email";
 
 const ROLES_VALIDOS = ["equipo_padi", "director", "encargado_zona", "docente"] as const;
 /** Unión de los roles válidos del sistema. */
@@ -157,13 +158,16 @@ export class AdminService {
     // Validaciones
     if (!data.nombre?.trim()) throw new Error("El nombre es obligatorio.");
     if (!data.apellido?.trim()) throw new Error("El apellido es obligatorio.");
-    if (!data.email?.trim()) throw new Error("El email es obligatorio.");
+    // El perfil se guarda con el mail como lo guarda Auth (minúscula, sin espacios): las búsquedas en
+    // `usuarios` comparan exacto.
+    const email = normalizarEmail(data.email);
+    if (!email) throw new Error("El email es obligatorio.");
     if (!ROLES_VALIDOS.includes(data.rol)) {
       throw new Error(`Rol inválido. Los roles permitidos son: ${ROLES_VALIDOS.join(", ")}`);
     }
 
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(data.email)) {
+    if (!emailRegex.test(email)) {
       throw new Error("El formato del email no es válido.");
     }
 
@@ -172,7 +176,7 @@ export class AdminService {
 
     // Paso 1: Invitar al usuario via Supabase (envía el email usando el SMTP del proyecto)
     const { data: authData, error: authError } = await supabase.auth.admin.inviteUserByEmail(
-      data.email,
+      email,
       {
         redirectTo,
         data: {
@@ -201,7 +205,7 @@ export class AdminService {
     const insertarPerfil = () =>
       (supabase as any).from("usuarios").insert({
         id: userId,
-        email: data.email,
+        email,
         nombre: data.nombre.trim(),
         apellido: data.apellido.trim(),
         rol: data.rol,
@@ -211,7 +215,7 @@ export class AdminService {
     if (profileError?.code === "23505") {
       // Auth aceptó el mail, así que el perfil que choca no tiene cuenta: es el resto de una
       // baja incompleta. Se limpia y se reintenta el alta.
-      if (await limpiarPerfilHuerfano(supabase, data.email)) {
+      if (await limpiarPerfilHuerfano(supabase, email)) {
         ({ error: profileError } = await insertarPerfil());
       }
     }
@@ -272,7 +276,7 @@ export class AdminService {
       throw new Error("Ocurrió un error interno al guardar los datos específicos del rol.");
     }
 
-    return { id: userId, email: data.email };
+    return { id: userId, email };
   }
 
   /**

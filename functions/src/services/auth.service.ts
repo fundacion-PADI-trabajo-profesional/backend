@@ -1,4 +1,5 @@
 import { getSupabase } from "../config/supabaseClient";
+import { normalizarEmail } from "../utils/email";
 import { reenviarInvitacion, type ResultadoReenvio } from "./admin.service";
 import { withRLSContext } from "../config/prismaClient";
 
@@ -338,9 +339,13 @@ export class AuthService {
    * @throws `"EMAIL_NOT_REGISTERED"` si el email no existe en el sistema.
    * @throws Error si el envío por Supabase falla.
    */
-  static async sendPasswordResetEmail(email: string) {
+  static async sendPasswordResetEmail(emailEscrito: string) {
     const supabase = getSupabase();
     if (!supabase) throw new Error("Supabase client no está disponible.");
+
+    // Los perfiles se guardan en minúscula y la búsqueda compara exacto: sin normalizar, "Docente@padi.com"
+    // (el teclado pone la mayúscula) respondía EMAIL_NOT_REGISTERED a una cuenta que existe.
+    const email = normalizarEmail(emailEscrito);
 
     // Verificar si el email existe en la tabla de usuarios de la aplicación
     const { data: existingUser } = await (supabase as any)
@@ -368,9 +373,11 @@ export class AuthService {
    * no se activó, le reenvía la invitación. Devuelve qué pasó; el controller responde
    * siempre lo mismo hacia afuera para no revelar qué correos están registrados.
    */
-  static async reenviarInvitacionPorEmail(email: string): Promise<ResultadoReenvio | "no_registrada"> {
+  static async reenviarInvitacionPorEmail(emailEscrito: string): Promise<ResultadoReenvio | "no_registrada"> {
     const supabase = getSupabase();
     if (!supabase) throw new Error("Supabase client no está disponible.");
+
+    const email = normalizarEmail(emailEscrito);
 
     const { data: perfil } = await (supabase as any)
       .from("usuarios")
